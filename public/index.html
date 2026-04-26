@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🏖 Resort Cabana Booking</title>
+  <style>
+    /* ── Root & reset ───────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sand:    #e8d5a3;
+      --sand-dk: #c9a96e;
+      --blue:    #2e86de;
+      --blue-dk: #1a5fa8;
+      --green:   #27ae60;
+      --red:     #e74c3c;
+      --white:   #ffffff;
+      --cell:    48px;
+    }
+
+    body {
+      font-family: 'Georgia', serif;
+      background: #1a0a00;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px;
+    }
+
+    /* ── Header ─────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    header h1 {
+      color: var(--sand);
+      font-size: 2rem;
+      letter-spacing: 0.05em;
+      text-shadow: 2px 2px 6px rgba(0,0,0,0.8);
+    }
+    header p {
+      color: var(--sand-dk);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+
+    /* ── Legend ─────────────────────────────────────────── */
+    #legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--sand);
+      font-size: 0.82rem;
+    }
+    .legend-swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 3px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background-size: cover;
+    }
+    .swatch-available  { background-color: #f39c12; }
+    .swatch-booked     { background-color: #7f8c8d; }
+    .swatch-pool       { background-color: #2980b9; }
+    .swatch-path       { background-color: #5d4037; }
+    .swatch-chalet     { background-color: #8e6b3e; }
+
+    /* ── Map wrapper ─────────────────────────────────────── */
+    #map-wrapper {
+      position: relative;
+      overflow: auto;
+      max-width: 100%;
+    }
+    #map-grid {
+      display: inline-grid;
+      border: 3px solid var(--sand-dk);
+      box-shadow: 0 0 40px rgba(0,0,0,0.8);
+    }
+
+    /* ── Cell base ───────────────────────────────────────── */
+    .cell {
+      width:  var(--cell);
+      height: var(--cell);
+      background-size: cover;
+      background-position: center;
+      position: relative;
+    }
+
+    /* ── Cell type styles ────────────────────────────────── */
+    .cell-dot  { background-image: url('assets/parchmentBasic.png'); }
+    .cell-hash { background-image: url('assets/parchmentBasic.png'); }
+    .cell-hash .tile-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.9;
+    }
+    .cell-c    {
+      background-image: url('assets/parchmentBasic.png');
+    }
+    .cell-c .tile-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      padding: 2px;
+      filter: invert(1) sepia(1) saturate(0.4) hue-rotate(20deg);
+    }
+    .cell-p    {
+      background-image: url('assets/textureWater.png');
+      background-size: cover;
+    }
+    .cell-p .tile-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      padding: 4px;
+      opacity: 0.6;
+      filter: invert(1) brightness(2);
+    }
+
+    /* ── Cabana cells ────────────────────────────────────── */
+    .cell-W {
+      background-image: url('assets/parchmentBasic.png');
+      cursor: pointer;
+      transition: transform 0.12s, filter 0.12s;
+    }
+    .cell-W:hover { transform: scale(1.12); z-index: 10; filter: brightness(1.15); }
+    .cell-W .tile-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      padding: 3px;
+      filter: invert(1) sepia(1) saturate(2) hue-rotate(355deg) brightness(1.1);
+    }
+    .cell-W.booked {
+      cursor: not-allowed;
+    }
+    .cell-W.booked .tile-img {
+      filter: invert(1) sepia(1) saturate(0) brightness(0.55);
+      opacity: 0.7;
+    }
+    /* orange tint on available cabanas */
+    .cell-W:not(.booked)::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(243, 156, 18, 0.25);
+      pointer-events: none;
+    }
+    /* grey tint on booked cabanas */
+    .cell-W.booked::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(80, 80, 80, 0.45);
+      pointer-events: none;
+    }
+
+    /* ── Toast notification ──────────────────────────────── */
+    #toast {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #2d2d2d;
+      color: #fff;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+      transition: transform 0.3s ease;
+      z-index: 1000;
+      max-width: 340px;
+      text-align: center;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+    #toast.success { border-left: 4px solid var(--green); }
+    #toast.error   { border-left: 4px solid var(--red); }
+
+    /* ── Modal overlay ───────────────────────────────────── */
+    #modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 500;
+      align-items: center;
+      justify-content: center;
+    }
+    #modal-overlay.open { display: flex; }
+
+    #modal {
+      background: url('assets/parchmentBasic.png') center/cover;
+      border: 2px solid var(--sand-dk);
+      border-radius: 12px;
+      padding: 32px 36px;
+      width: min(420px, 92vw);
+      box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+      position: relative;
+    }
+    #modal h2 {
+      font-size: 1.4rem;
+      color: #3e2000;
+      margin-bottom: 6px;
+    }
+    #modal .cabana-id {
+      font-size: 0.8rem;
+      color: #7a5030;
+      margin-bottom: 20px;
+    }
+    #modal label {
+      display: block;
+      font-size: 0.88rem;
+      color: #3e2000;
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    #modal input {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--sand-dk);
+      border-radius: 6px;
+      font-size: 0.95rem;
+      background: rgba(255,255,255,0.7);
+      margin-bottom: 16px;
+      outline: none;
+      font-family: inherit;
+    }
+    #modal input:focus { border-color: var(--blue); background: rgba(255,255,255,0.9); }
+    #modal-error {
+      color: var(--red);
+      font-size: 0.85rem;
+      min-height: 20px;
+      margin-bottom: 12px;
+    }
+    .modal-buttons {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+    .btn {
+      padding: 9px 22px;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.92rem;
+      font-family: inherit;
+      cursor: pointer;
+      font-weight: bold;
+      transition: filter 0.15s;
+    }
+    .btn:hover { filter: brightness(1.1); }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-secondary { background: #c9a96e; color: #3e2000; }
+
+    #modal-close {
+      position: absolute;
+      top: 10px; right: 14px;
+      background: none; border: none;
+      font-size: 1.3rem; cursor: pointer;
+      color: #7a5030;
+      line-height: 1;
+    }
+    #modal-close:hover { color: var(--red); }
+
+    /* ── Unavailable modal ───────────────────────────────── */
+    #unavail-modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 500;
+      align-items: center;
+      justify-content: center;
+    }
+    #unavail-modal-overlay.open { display: flex; }
+    #unavail-modal {
+      background: url('assets/parchmentBasic.png') center/cover;
+      border: 2px solid var(--sand-dk);
+      border-radius: 12px;
+      padding: 32px 36px;
+      width: min(360px, 92vw);
+      text-align: center;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+    }
+    #unavail-modal p { color: #3e2000; font-size: 1rem; margin-bottom: 20px; }
+    #unavail-modal .icon { font-size: 2.5rem; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🏖 Resort Cabana Booking</h1>
+  <p>Click an available cabana on the map to reserve your spot poolside</p>
+</header>
+
+<div id="legend">
+  <div class="legend-item"><div class="legend-swatch swatch-available"></div> Available Cabana</div>
+  <div class="legend-item"><div class="legend-swatch swatch-booked"></div> Booked Cabana</div>
+  <div class="legend-item"><div class="legend-swatch swatch-pool"></div> Pool</div>
+  <div class="legend-item"><div class="legend-swatch swatch-path"></div> Path</div>
+  <div class="legend-item"><div class="legend-swatch swatch-chalet"></div> Chalet</div>
+</div>
+
+<div id="map-wrapper">
+  <div id="map-grid"></div>
+</div>
+
+<!-- Booking modal -->
+<div id="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div id="modal">
+    <button id="modal-close" aria-label="Close">✕</button>
+    <h2 id="modal-title">🌴 Book this Cabana</h2>
+    <div class="cabana-id" id="modal-cabana-label"></div>
+    <label for="inp-room">Room Number</label>
+    <input id="inp-room" type="text" placeholder="e.g. 101" autocomplete="off" />
+    <label for="inp-name">Guest Name</label>
+    <input id="inp-name" type="text" placeholder="e.g. Alice Smith" autocomplete="off" />
+    <div id="modal-error" aria-live="polite"></div>
+    <div class="modal-buttons">
+      <button class="btn btn-secondary" id="btn-cancel">Cancel</button>
+      <button class="btn btn-primary"   id="btn-book">Book Cabana</button>
+    </div>
+  </div>
+</div>
+
+<!-- Already-booked modal -->
+<div id="unavail-modal-overlay" role="dialog" aria-modal="true">
+  <div id="unavail-modal">
+    <div class="icon">🚫</div>
+    <p id="unavail-msg">This cabana has already been reserved by another guest.</p>
+    <button class="btn btn-secondary" id="btn-unavail-close">Back to Map</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ============================================================
+   Path tile logic
+   ============================================================ */
+const PATH_IMGS = {
+  straight: 'assets/arrowStraight.png',
+  corner:   'assets/arrowCornerSquare.png',
+  split:    'assets/arrowSplit.png',
+  crossing: 'assets/arrowCrossing.png',
+  end:      'assets/arrowEnd.png',
+};
+
+/**
+ * Given a grid and position, return { src, rotation } for path (#) tiles.
+ * Image default orientations (assumed from visual inspection):
+ *   arrowStraight   → vertical (N↔S)
+ *   arrowCornerSquare → corner connecting S and E
+ *   arrowSplit      → T-junction missing S  (connects N, E, W)
+ *   arrowCrossing   → all 4 directions
+ *   arrowEnd        → cap at N, opens S
+ */
+function pathTile(grid, r, c) {
+  const isPath = (row, col) =>
+    grid[row] && grid[row][col] &&
+    (grid[row][col].type === '#');
+
+  const n = isPath(r - 1, c);
+  const s = isPath(r + 1, c);
+  const e = isPath(r, c + 1);
+  const w = isPath(r, c - 1);
+  const count = [n, s, e, w].filter(Boolean).length;
+
+  if (count >= 4) return { src: PATH_IMGS.crossing, rotation: 0 };
+
+  if (count === 3) {
+    if (!s) return { src: PATH_IMGS.split, rotation: 0 };   // N E W — missing S
+    if (!n) return { src: PATH_IMGS.split, rotation: 180 }; // S E W — missing N
+    if (!e) return { src: PATH_IMGS.split, rotation: 90 };  // N S W — missing E
+    if (!w) return { src: PATH_IMGS.split, rotation: 270 }; // N S E — missing W
+  }
+
+  if (count === 2) {
+    if (n && s) return { src: PATH_IMGS.straight, rotation: 0 };   // vertical
+    if (e && w) return { src: PATH_IMGS.straight, rotation: 90 };  // horizontal
+    // corners — default image connects S and E
+    if (s && e) return { src: PATH_IMGS.corner, rotation: 0 };
+    if (s && w) return { src: PATH_IMGS.corner, rotation: 90 };
+    if (n && w) return { src: PATH_IMGS.corner, rotation: 180 };
+    if (n && e) return { src: PATH_IMGS.corner, rotation: 270 };
+  }
+
+  if (count === 1) {
+    if (s) return { src: PATH_IMGS.end, rotation: 0 };    // cap N, opens S
+    if (n) return { src: PATH_IMGS.end, rotation: 180 };  // cap S, opens N
+    if (w) return { src: PATH_IMGS.end, rotation: 90 };   // cap E, opens W
+    if (e) return { src: PATH_IMGS.end, rotation: 270 };  // cap W, opens E
+  }
+
+  return { src: PATH_IMGS.straight, rotation: 0 }; // isolated
+}
+
+/* ============================================================
+   Map rendering
+   ============================================================ */
+let flatGrid = [];   // 2-D array of cell objects from API
+
+function renderMap(grid) {
+  flatGrid = grid;
+  const mapEl = document.getElementById('map-grid');
+  mapEl.innerHTML = '';
+  mapEl.style.gridTemplateColumns = `repeat(${grid[0].length}, var(--cell))`;
+
+  grid.forEach((row, r) => {
+    row.forEach((cell, c) => {
+      const div = document.createElement('div');
+      div.className = `cell cell-${cell.type === '.' ? 'dot' : cell.type === '#' ? 'hash' : cell.type}`;
+      div.dataset.id = cell.id;
+
+      if (cell.type === '#') {
+        const { src, rotation } = pathTile(grid, r, c);
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = 'path';
+        img.className = 'tile-img';
+        img.style.transform = `rotate(${rotation}deg)`;
+        div.appendChild(img);
+      }
+
+      if (cell.type === 'c') {
+        const img = document.createElement('img');
+        img.src = 'assets/houseChimney.png';
+        img.alt = 'chalet';
+        img.className = 'tile-img';
+        div.appendChild(img);
+      }
+
+      if (cell.type === 'p') {
+        const img = document.createElement('img');
+        img.src = 'assets/pool.png';
+        img.alt = 'pool';
+        img.className = 'tile-img';
+        div.appendChild(img);
+      }
+
+      if (cell.type === 'W') {
+        if (cell.booked) div.classList.add('booked');
+        const img = document.createElement('img');
+        img.src = 'assets/cabana.png';
+        img.alt = 'cabana';
+        img.className = 'tile-img';
+        div.appendChild(img);
+        div.addEventListener('click', () => onCabanaClick(cell));
+        div.setAttribute('role', 'button');
+        div.setAttribute('tabindex', '0');
+        div.setAttribute('aria-label', `Cabana ${cell.id} – ${cell.booked ? 'booked' : 'available'}`);
+        div.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') onCabanaClick(cell);
+        });
+      }
+
+      mapEl.appendChild(div);
+    });
+  });
+}
+
+function refreshCell(id, booked) {
+  const cell = flatGrid.flat().find(c => c.id === id);
+  if (cell) cell.booked = booked;
+  const div = document.querySelector(`[data-id="${id}"]`);
+  if (!div) return;
+  if (booked) div.classList.add('booked');
+  else         div.classList.remove('booked');
+  div.setAttribute('aria-label', `Cabana ${id} – ${booked ? 'booked' : 'available'}`);
+}
+
+/* ============================================================
+   Cabana interaction
+   ============================================================ */
+let activeCabanaId = null;
+
+function onCabanaClick(cell) {
+  const live = flatGrid.flat().find(c => c.id === cell.id);
+  if (live && live.booked) {
+    openUnavailModal();
+  } else {
+    openBookingModal(cell.id);
+  }
+}
+
+/* ============================================================
+   Booking modal
+   ============================================================ */
+const overlay    = document.getElementById('modal-overlay');
+const inpRoom    = document.getElementById('inp-room');
+const inpName    = document.getElementById('inp-name');
+const errorEl    = document.getElementById('modal-error');
+const labelEl    = document.getElementById('modal-cabana-label');
+
+function openBookingModal(id) {
+  activeCabanaId = id;
+  labelEl.textContent = `Cabana position: ${id}`;
+  inpRoom.value = '';
+  inpName.value = '';
+  errorEl.textContent = '';
+  overlay.classList.add('open');
+  inpRoom.focus();
+}
+
+function closeBookingModal() {
+  overlay.classList.remove('open');
+  activeCabanaId = null;
+}
+
+document.getElementById('modal-close').addEventListener('click', closeBookingModal);
+document.getElementById('btn-cancel').addEventListener('click', closeBookingModal);
+overlay.addEventListener('click', e => { if (e.target === overlay) closeBookingModal(); });
+
+document.getElementById('btn-book').addEventListener('click', submitBooking);
+document.getElementById('inp-name').addEventListener('keydown', e => {
+  if (e.key === 'Enter') submitBooking();
+});
+
+async function submitBooking() {
+  errorEl.textContent = '';
+  const room      = inpRoom.value.trim();
+  const guestName = inpName.value.trim();
+
+  if (!room || !guestName) {
+    errorEl.textContent = 'Please enter both room number and guest name.';
+    return;
+  }
+
+  try {
+    const res  = await fetch(`/api/cabanas/${activeCabanaId}/book`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ room, guestName }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      errorEl.textContent = data.error ?? 'Booking failed. Please try again.';
+      return;
+    }
+
+    closeBookingModal();
+    refreshCell(activeCabanaId, true);
+    showToast('🌴 Cabana booked! Enjoy your stay.', 'success');
+  } catch {
+    errorEl.textContent = 'Network error. Please try again.';
+  }
+}
+
+/* ============================================================
+   Unavailable modal
+   ============================================================ */
+const unavailOverlay = document.getElementById('unavail-modal-overlay');
+function openUnavailModal() { unavailOverlay.classList.add('open'); }
+document.getElementById('btn-unavail-close').addEventListener('click', () =>
+  unavailOverlay.classList.remove('open')
+);
+unavailOverlay.addEventListener('click', e => {
+  if (e.target === unavailOverlay) unavailOverlay.classList.remove('open');
+});
+
+/* ============================================================
+   Toast
+   ============================================================ */
+let toastTimer;
+function showToast(msg, type = 'success') {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.className = ''; }, 3500);
+}
+
+/* ============================================================
+   Bootstrap
+   ============================================================ */
+(async () => {
+  try {
+    const res  = await fetch('/api/map');
+    const data = await res.json();
+    renderMap(data.grid);
+  } catch (err) {
+    document.getElementById('map-wrapper').textContent =
+      'Failed to load resort map. Please refresh.';
+    console.error(err);
+  }
+})();
+</script>
+</body>
+</html>
